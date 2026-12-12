@@ -1,0 +1,69 @@
+{
+  "golden_set_version": "2.0.0",
+  "status": "complete",
+  "query_count": 100,
+  "judgment_count": 705,
+  "relevance_distribution": {
+    "0": 24,
+    "1": 452,
+    "2": 229
+  },
+  "queries_by_source": {
+    "numpy": 20,
+    "pandas": 20,
+    "python": 20,
+    "pytorch": 20,
+    "sklearn": 20
+  },
+  "queries_by_type": {
+    "api_lookup": 20,
+    "code_example": 20,
+    "conceptual": 15,
+    "how_to": 30,
+    "parameter": 15
+  },
+  "queries_by_split": {
+    "test": 60,
+    "validation": 40
+  },
+  "relevant_per_query_mean": 6.81,
+  "relevant_per_query_median": 6.0,
+  "queries_without_relevance_2": 3,
+  "unique_judged_pages": 342,
+  "documentation_versions": {
+    "numpy": [
+      "2.2"
+    ],
+    "pandas": [
+      "2.2.3"
+    ],
+    "python": [
+      "3.13.18"
+    ],
+    "pytorch": [
+      "2.7"
+    ],
+    "sklearn": [
+      "1.6.1"
+    ]
+  },
+  "parsed_sha256": {
+    "numpy": "113ac8f85e2cd311af1d6a4cddec4999fd2941a18a0ee1a2d953c0d4f68a69c6",
+    "pandas": "16f4c50d7c34875058794d26e96cff8e1628faef1e10ff376314234eb6469826",
+    "python": "fb4855b11183dbea3bd52ae24486d29daf1b461bec88a7dd52f58d6b1c379b26",
+    "pytorch": "577417c540d951afb919c7f2f0ecd63e40e1ac6d732343e52ec0e7266ac0bd29",
+    "sklearn": "d547bfb143b038aac002cdc2a9ec0362643e3547845e6bb13bb5779d390c321b"
+  },
+  "split_seed": 20260605,
+  "qrels": {
+    "html_headers_192_32": {
+      "path": "qrels/html_headers_192_32.jsonl",
+      "pair_count": 1790,
+      "relevance_distribution": {
+        "0": 735,
+        "1": 812,
+        "2": 243
+      }
+    }
+  }
+}
