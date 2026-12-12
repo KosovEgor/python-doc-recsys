@@ -16,7 +16,7 @@ from .utils import DATA, SOURCES, atomic_write, select_sources
 
 
 AGENT = "DL4S-PythonDocsSearch/1.0"
-SERVICE_PAGES = {"genindex.html", "py-modindex.html", "search.html", "download.html"}
+SERVICE_PAGES = {"404.html", "genindex.html", "py-modindex.html", "search.html", "download.html"}
 UNAVAILABLE = {403, 404, 410}
 
 
