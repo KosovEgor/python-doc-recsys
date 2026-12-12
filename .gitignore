@@ -1,0 +1,8 @@
+/data/raw/
+/data/parsed/
+/data/corpus/
+/data/corpus.jsonl
+
+__pycache__/
+.ipynb_checkpoints/
+/.venv/
