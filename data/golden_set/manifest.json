@@ -1,5 +1,5 @@
 {
-  "golden_set_version": "2.0.0",
+  "golden_set_version": "2.1.0",
   "status": "complete",
   "query_count": 100,
   "judgment_count": 705,
@@ -58,11 +58,33 @@
   "qrels": {
     "html_headers_192_32": {
       "path": "qrels/html_headers_192_32.jsonl",
-      "pair_count": 1790,
+      "pair_count": 2206,
       "relevance_distribution": {
-        "0": 735,
-        "1": 812,
-        "2": 243
+        "0": 975,
+        "1": 975,
+        "2": 256
+      },
+      "relevant_per_query_mean": 12.31,
+      "relevant_per_query_median": 11.0,
+      "queries_without_relevance_2": 4,
+      "validation_queries_without_relevance_2": 1,
+      "unique_judged_pages": 852,
+      "additional_pooling": {
+        "source": "dense_pool.jsonl",
+        "methods": [
+          "BM25 baseline",
+          "BM25 optimized",
+          "Dense Retrieval"
+        ],
+        "query_count": 40,
+        "pair_count": 416,
+        "relevance_distribution": {
+          "0": 240,
+          "1": 163,
+          "2": 13
+        },
+        "annotation": "language model with independent audit",
+        "audit_seed": 20260605
       }
     }
   }
