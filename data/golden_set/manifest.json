@@ -1,5 +1,5 @@
 {
-  "golden_set_version": "2.1.0",
+  "golden_set_version": "2.2.0",
   "status": "complete",
   "query_count": 100,
   "judgment_count": 705,
@@ -26,10 +26,10 @@
     "test": 60,
     "validation": 40
   },
-  "relevant_per_query_mean": 6.81,
-  "relevant_per_query_median": 6.0,
-  "queries_without_relevance_2": 3,
-  "unique_judged_pages": 342,
+  "relevant_per_query_mean": 13.23,
+  "relevant_per_query_median": 11.0,
+  "queries_without_relevance_2": 4,
+  "unique_judged_pages": 920,
   "documentation_versions": {
     "numpy": [
       "2.2"
@@ -55,36 +55,117 @@
     "sklearn": "d547bfb143b038aac002cdc2a9ec0362643e3547845e6bb13bb5779d390c321b"
   },
   "split_seed": 20260605,
-  "qrels": {
-    "html_headers_192_32": {
-      "path": "qrels/html_headers_192_32.jsonl",
-      "pair_count": 2206,
-      "relevance_distribution": {
+  "version_history": [
+    {
+      "version": "2.0.0",
+      "qrels_pair_count": 1790,
+      "qrels_relevance_distribution": {
+        "0": 735,
+        "1": 812,
+        "2": 243
+      },
+      "additional_pooling": {
+        "source": "BM25 baseline",
+        "pair_count": 1790
+      }
+    },
+    {
+      "version": "2.1.0",
+      "qrels_pair_count": 2206,
+      "qrels_relevance_distribution": {
         "0": 975,
         "1": 975,
         "2": 256
       },
-      "relevant_per_query_mean": 12.31,
-      "relevant_per_query_median": 11.0,
-      "queries_without_relevance_2": 4,
-      "validation_queries_without_relevance_2": 1,
-      "unique_judged_pages": 852,
       "additional_pooling": {
         "source": "dense_pool.jsonl",
-        "methods": [
-          "BM25 baseline",
-          "BM25 optimized",
-          "Dense Retrieval"
-        ],
-        "query_count": 40,
         "pair_count": 416,
         "relevance_distribution": {
           "0": 240,
           "1": 163,
           "2": 13
+        }
+      }
+    },
+    {
+      "version": "2.2.0",
+      "qrels_pair_count": 2388,
+      "qrels_relevance_distribution": {
+        "0": 1065,
+        "1": 1063,
+        "2": 260
+      },
+      "additional_pooling": {
+        "source": "hybrid_pool.jsonl and depth sweep",
+        "pair_count": 182
+      }
+    }
+  ],
+  "qrels": {
+    "html_headers_192_32": {
+      "path": "qrels/html_headers_192_32.jsonl",
+      "pair_count": 2388,
+      "relevance_distribution": {
+        "0": 1065,
+        "1": 1063,
+        "2": 260
+      },
+      "relevant_per_query_mean": 13.23,
+      "relevant_per_query_median": 11.0,
+      "queries_without_relevance_2": 4,
+      "validation_queries_without_relevance_2": 1,
+      "unique_judged_pages": 920,
+      "additional_pooling": {
+        "source": "hybrid_pool.jsonl",
+        "methods": [
+          "RRF",
+          "Convex Combination Min-Max",
+          "Convex Combination Z-score"
+        ],
+        "query_count": 36,
+        "pair_count": 182,
+        "initial_pool_pair_count": 160,
+        "initial_pool_relevance_distribution": {
+          "0": 78,
+          "1": 78,
+          "2": 4
+        },
+        "depth_sweep_pair_count": 22,
+        "depth_sweep_query_count": 13,
+        "depth_sweep_relevance_distribution": {
+          "0": 12,
+          "1": 10,
+          "2": 0
+        },
+        "relevance_distribution": {
+          "0": 90,
+          "1": 88,
+          "2": 4
         },
         "annotation": "language model with independent audit",
-        "audit_seed": 20260605
+        "audit": {
+          "pair_count": 182,
+          "exact_agreement_count": 130,
+          "exact_agreement_rate": 0.7142857143,
+          "cohen_kappa": 0.4732272069,
+          "revised_after_adjudication": 10,
+          "seed": 20260605
+        },
+        "history": [
+          {
+            "version": "2.1.0",
+            "source": "dense_pool.jsonl",
+            "query_count": 40,
+            "pair_count": 416,
+            "relevance_distribution": {
+              "0": 240,
+              "1": 163,
+              "2": 13
+            },
+            "annotation": "language model with independent audit",
+            "audit_seed": 20260605
+          }
+        ]
       }
     }
   }
