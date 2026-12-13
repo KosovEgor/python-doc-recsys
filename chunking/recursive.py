@@ -19,7 +19,7 @@ def recursive_spans(text, tokenizer, chunk_size, overlap, code=False):
             if index < 0:
                 continue
             candidate = bisect_left(starts, positions[index], first + 1, hard_end + 1)
-            if candidate > max(first, previous_end):
+            if candidate > max(first, previous_end) and positions[index] > starts[first]:
                 return candidate, positions[index]
         return hard_end, starts[hard_end]
 
