@@ -80,17 +80,25 @@ class IVFRetrieval:
         nearest = np.argsort(distances, kind="stable")[:nprobe]
         return np.concatenate([self.rows[self.offsets[i]:self.offsets[i + 1]] for i in nearest])
 
+    def encode(self, query):
+        return self.dense.encode(query)
+
+    def score_vector(self, vector, *, nprobe=None):
+        rows = self.candidates(vector, nprobe)
+        return rows, self.embeddings[rows] @ np.asarray(vector, dtype=np.float32)
+
     def search_vector(self, vector, k=10, *, nprobe=None):
         if type(k) is not int or k < 0:
             raise ValueError("k must be a non-negative integer")
         if not k:
             return []
-        rows = self.candidates(vector, nprobe)
+        rows, scores = self.score_vector(vector, nprobe=nprobe)
+        return self.rank_vector(rows, scores, k)
+
+    def rank_vector(self, rows, scores, k):
         k = min(k, len(rows))
         if not k:
             return []
-        vector = np.asarray(vector, dtype=np.float32)
-        scores = self.embeddings[rows] @ vector
         if k == len(rows):
             top = np.arange(k)
         else:
