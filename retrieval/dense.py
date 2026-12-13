@@ -77,7 +77,14 @@ class DenseRetrieval:
         return self._search(self.encode(query), k)
 
     def _search(self, vector, k):
-        scores = self.embeddings @ vector
+        return self._rank(self._scores(vector), k)
+
+    def _scores(self, vector):
+        return self.embeddings @ vector
+
+    def _rank(self, scores, k):
+        if not k or not len(scores):
+            return []
         k = min(k, len(scores))
         if k == len(scores):
             top = np.arange(k)
