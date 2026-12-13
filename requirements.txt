@@ -11,3 +11,4 @@ transformers==4.57.6
 sentence-transformers==5.1.2
 scikit-learn==1.10.0
 threadpoolctl==3.8.0
+streamlit==1.55.0

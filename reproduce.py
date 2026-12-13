@@ -42,32 +42,32 @@ def read_jsonl(path):
         yield from map(json.loads, file)
 
 
-def prepare_corpus(data_dir, golden):
+def find_corpus(data_dir, golden):
     expected = dict(
         **CONFIG, sample=False, sources=golden["documentation_versions"],
         parsed_sha256=golden["parsed_sha256"], tokenizer=MODEL, tokenizer_revision=REVISION,
         page_count=8859, chunk_count=148962,
     )
+    for manifest_path in sorted((data_dir / "corpus").glob("*/manifest.json")):
+        path = manifest_path.with_name("corpus.jsonl")
+        if not path.is_file():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if any(manifest.get(key) != value for key, value in expected.items()):
+                continue
+            chunks = list(read_jsonl(path))
+        except ValueError:
+            continue
+        if len(chunks) == expected["chunk_count"] and corpus_hash(chunks) == CORPUS_SHA256:
+            return path.parent, chunks
+    return None
+
+
+def prepare_corpus(data_dir, golden):
     stages = {}
-
-    def find_corpus():
-        for manifest_path in sorted((data_dir / "corpus").glob("*/manifest.json")):
-            path = manifest_path.with_name("corpus.jsonl")
-            if not path.is_file():
-                continue
-            try:
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if any(manifest.get(key) != value for key, value in expected.items()):
-                    continue
-                chunks = list(read_jsonl(path))
-            except ValueError:
-                continue
-            if len(chunks) == expected["chunk_count"] and corpus_hash(chunks) == CORPUS_SHA256:
-                return path.parent, chunks
-        return None
-
     start = perf_counter()
-    cached = find_corpus()
+    cached = find_corpus(data_dir, golden)
     if cached is not None:
         return *cached, {"corpus": "reused", "corpus_seconds": perf_counter() - start}
 
@@ -96,22 +96,44 @@ def prepare_corpus(data_dir, golden):
 
     start = perf_counter()
     build_corpus(**CONFIG, data_dir=data_dir)
-    built = find_corpus()
+    built = find_corpus(data_dir, golden)
     if built is None:
         raise ValueError("Собранный корпус не совпадает с корпусом Golden Set 2.2.0")
     return *built, {**stages, "corpus": "built", "corpus_seconds": perf_counter() - start}
 
 
+def load_cached_index(folder, name, load):
+    for path in (folder / "reproduction" / name, folder / name):
+        if path.is_file():
+            try:
+                return load(path), path
+            except CACHE_ERRORS:
+                continue
+    return None
+
+
+def load_bm25(path, corpus, tokenizer, b):
+    index = BM25.load(path)
+    if (index.tokenizer, index.k1, index.b) != (tokenizer, 1.2, b) or index.chunks != corpus:
+        raise ValueError("Несовместимый индекс BM25")
+    index.chunks = corpus
+    return index
+
+
+def load_ivf(path, dense):
+    index = IVFRetrieval.load(path, dense)
+    if (index.nlist, index.seed) != (1024, SEED):
+        raise ValueError("Несовместимый индекс IVF")
+    return index
+
+
 def load_or_build(folder, name, load, build):
     start = perf_counter()
     cache = folder / "reproduction" / name
-    for path in (cache, folder / name):
-        if path.is_file():
-            try:
-                index = load(path)
-                return index, {"status": "reused", "path": str(path), "seconds": perf_counter() - start}
-            except CACHE_ERRORS:
-                continue
+    cached = load_cached_index(folder, name, load)
+    if cached is not None:
+        index, path = cached
+        return index, {"status": "reused", "path": str(path), "seconds": perf_counter() - start}
     index = build()
     index.save(cache)
     return index, {"status": "built", "path": str(cache), "seconds": perf_counter() - start}
@@ -217,26 +239,13 @@ def main():
     torch.set_num_interop_threads(1)
     systems, caches = {}, {}
 
-    def load_bm25(path, tokenizer, b):
-        index = BM25.load(path)
-        if (index.tokenizer, index.k1, index.b) != (tokenizer, 1.2, b) or index.chunks != corpus:
-            raise ValueError("Несовместимый индекс BM25")
-        index.chunks = corpus
-        return index
-
-    def load_ivf(path):
-        index = IVFRetrieval.load(path, dense)
-        if (index.nlist, index.seed) != (1024, SEED):
-            raise ValueError("Несовместимый индекс IVF")
-        return index
-
     with threadpool_limits(limits=1, user_api="blas"), threadpool_limits(limits=4, user_api="openmp"):
         for name, tokenizer, b, file in [
             ("BM25 baseline", "word", 0.75, "bm25.json"),
             ("BM25 optimized", "combined", 0.5, "bm25_optimized.json"),
         ]:
             systems[name], caches[name] = load_or_build(
-                folder, file, lambda path: load_bm25(path, tokenizer, b),
+                folder, file, lambda path: load_bm25(path, corpus, tokenizer, b),
                 lambda: BM25(tokenizer=tokenizer, k1=1.2, b=b).fit(corpus),
             )
         dense, caches["Dense"] = load_or_build(
@@ -244,7 +253,8 @@ def main():
             lambda: DenseRetrieval(device="cpu").fit(corpus),
         )
         ivf, caches["IVF"] = load_or_build(
-            folder, f"ivf/ivf_1024_{SEED}.npz", load_ivf, lambda: IVFRetrieval(dense, 1024, seed=SEED).fit(),
+            folder, f"ivf/ivf_1024_{SEED}.npz", lambda path: load_ivf(path, dense),
+            lambda: IVFRetrieval(dense, 1024, seed=SEED).fit(),
         )
         backends = {"Exact": dense}
         for nprobe in (32, 64):
