@@ -1,18 +1,42 @@
-# python-doc-recsys
+# Поиск по документации Python
 
-Скачиваем документацию Python, NumPy, pandas, scikit-learn и PyTorch, парсим страницы и режем их на чанки.
+Поиск по англоязычной документации Python, NumPy, pandas, scikit-learn и PyTorch. По запросу система возвращает фрагменты страниц с заголовками и ссылками на оригинал.
 
-Запуск из корня репозитория.
+В корпусе 8 859 страниц и 148 962 фрагмента. Поиск работает на собственном инвертированном индексе с ранжированием BM25.
+
+[Демо](notebooks/bm25.ipynb) · [Результаты экспериментов](EXPERIMENTS.md) · [Golden Set](data/golden_set/README.md)
+
+## Запуск
+
+Выполните из корня репозитория в виртуальном окружении с Python 3.12.
 
 ```bash
 python -m pip install -r requirements.txt
-python -m parsers.download --sample
-python -m parsers.parse --sample
-python -m chunking.build --sample --strategy html_headers
+python -m parsers.download
+python -m parsers.parse
+python -m chunking.build --strategy html_headers --chunk-size 192 --overlap 32
+python -m notebook
 ```
 
-`--sample` берёт по три страницы на библиотеку. Для полного набора убери флаг из всех трёх команд.
+Если корпус уже собран и зависимости установлены, достаточно последней команды. Для быстрой проверки на трёх страницах каждой библиотеки добавьте `--sample` к командам скачивания, парсинга и сборки. В демо задайте `SAMPLE = True`. Для оценки нужен полный корпус.
 
-HTML лежит в `data/raw/`, распарсенные страницы — в `data/parsed/`, готовые чанки — в `data/corpus/`. Чтобы попробовать `fixed`, `recursive`, `html` или `html_headers`, запусти только последнюю команду с нужным `--strategy`.
+## Демо
 
-Сравнение на `DecisionTreeClassifier` есть в [ноутбуке](notebooks/inspect_corpus.ipynb).
+1. Откройте [bm25.ipynb](notebooks/bm25.ipynb). По умолчанию ноутбук выбирает последний собранный корпус с нужной стратегией. Если корпусов несколько, для воспроизведения baseline задайте `CORPUS_PATH = "data/corpus/html_headers_192_32_5f65f818cd86a653/corpus.jsonl"`.
+2. Выполните ячейки до построения индекса включительно. Для полного корпуса должно получиться 148 962 чанка.
+3. В ячейке с `query` введите запрос на английском, например `how to train decision tree sklearn`. Для каждого следующего запроса достаточно повторить эту ячейку.
+
+Демо использует базовый BM25. Для проверки выбранной в экспериментах конфигурации замените инициализацию на `BM25(tokenizer="combined", k1=1.2, b=0.5)` и заново постройте индекс.
+
+## Структура проекта
+
+| Каталог | Содержимое |
+| --- | --- |
+| [parsers](parsers/) | Скачивание HTML и извлечение текста со структурой страниц |
+| [chunking](chunking/) | Разбиение страниц на чанки и добавление заголовков |
+| [retrieval](retrieval/) | Токенизация, инвертированный индекс, BM25 и вывод результатов |
+| [evaluation](evaluation/) | Метрики ранжирования и покрытие исходных фрагментов |
+| [data/golden_set](data/golden_set/) | Запросы, разметка и версии документации |
+| [notebooks](notebooks/) | [Сравнение разбиений](notebooks/inspect_corpus.ipynb), [оценка baseline](notebooks/evaluation.ipynb) и [подбор параметров](notebooks/bm25_experiments.ipynb) |
+
+При сборке HTML сохраняется в `data/raw/`, разобранные страницы в `data/parsed/`, корпуса в `data/corpus/`. Эти данные не входят в репозиторий.
