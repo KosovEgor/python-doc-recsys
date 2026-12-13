@@ -71,6 +71,9 @@ class BM25:
             raise ValueError("k must be a non-negative integer")
         if k == 0:
             return []
+        return self._rank(self._scores(query), k)
+
+    def _scores(self, query):
         scores = defaultdict(float)
         n = len(self.chunks)
         for term, query_tf in Counter(TOKENIZERS[self.tokenizer](query)).items():
@@ -82,6 +85,9 @@ class BM25:
                 length = self.doc_lengths[doc_id] / self.avgdl
                 norm = self.k1 * (1 - self.b + self.b * length)
                 scores[doc_id] += query_tf * idf * tf * (self.k1 + 1) / (tf + norm)
+        return scores
+
+    def _rank(self, scores, k):
         top = nsmallest(k, scores.items(), key=lambda item: (-item[1], item[0]))
         return [
             {"rank": rank, "score": score, "chunk": self.chunks[doc_id]}
