@@ -110,7 +110,7 @@ def percentile(sorted_values, percent):
 
 
 def build_corpus(sources=None, strategy="html_headers", chunk_size=192, overlap=32,
-                 max_header_tokens=48, save=True, *, sample=False):
+                 max_header_tokens=48, save=True, *, sample=False, data_dir=DATA):
     if strategy not in STRATEGIES:
         raise ValueError(f"Unknown strategy: {strategy}")
     if not all(type(value) is int for value in (chunk_size, overlap, max_header_tokens)):
@@ -118,7 +118,7 @@ def build_corpus(sources=None, strategy="html_headers", chunk_size=192, overlap=
     if not 0 <= overlap < chunk_size or max_header_tokens < 0:
         raise ValueError("Require 0 <= overlap < chunk_size and max_header_tokens >= 0")
     names = select_sources(sources)
-    paths = {source: parsed_path(source, sample) for source in names}
+    paths = {source: parsed_path(source, sample, data_dir=data_dir) for source in names}
     for path in paths.values():
         if not path.is_file():
             raise FileNotFoundError(f"Parse the documentation first: {path}")
@@ -149,7 +149,7 @@ def build_corpus(sources=None, strategy="html_headers", chunk_size=192, overlap=
             "parsed_sha256": fingerprints, "tokenizer": MODEL, "tokenizer_revision": REVISION,
         }
         name = f"{strategy}_{chunk_size}_{overlap}_{stable_id(config)[:16]}"
-        path = DATA / "corpus" / name / "corpus.jsonl"
+        path = data_dir / "corpus" / name / "corpus.jsonl"
         write_jsonl(path, chunks)
         lengths = sorted(chunk["token_count"] for chunk in chunks) or [0]
         manifest = {

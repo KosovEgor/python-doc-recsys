@@ -71,6 +71,6 @@ def write_jsonl(path, rows):
     atomic_write(path, write)
 
 
-def parsed_path(source, sample=False):
-    directory = DATA / "parsed"
+def parsed_path(source, sample=False, *, data_dir=DATA):
+    directory = data_dir / "parsed"
     return (directory / "sample" if sample else directory) / f"{source}.jsonl"

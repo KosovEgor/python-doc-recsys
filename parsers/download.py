@@ -1,11 +1,13 @@
 import argparse
 from collections import deque
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import shutil
+import subprocess
+from tempfile import TemporaryDirectory, TemporaryFile
 import time
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
-from zipfile import ZipFile, is_zipfile
+from zipfile import ZIP_DEFLATED, ZipFile, is_zipfile
 
 from bs4 import BeautifulSoup
 import requests
@@ -18,6 +20,8 @@ from .utils import DATA, SOURCES, atomic_write, select_sources
 AGENT = "DL4S-PythonDocsSearch/1.0"
 SERVICE_PAGES = {"404.html", "genindex.html", "py-modindex.html", "search.html", "download.html"}
 UNAVAILABLE = {403, 404, 410}
+PYTORCH_REVISION = "f6af3c8d11cdf27022fd8931a6dca7960a30196c"
+PYTORCH_ARCHIVE = f"docs-{PYTORCH_REVISION}.zip"
 
 
 def page_path(url, base):
@@ -133,7 +137,36 @@ def crawl(session, base, target, seeds, sample, delay):
                     queue.append(candidate)
 
 
-def download_docs(sources=None, sample=False, delay=1.0):
+def download_pytorch_archive(archive, version):
+    with TemporaryDirectory(dir=archive.parent) as directory:
+        git = ["git", "-C", directory]
+        path = Path(directory) / "docs.zip"
+        for args in (
+            ("init", "-q"),
+            ("remote", "add", "origin", "https://github.com/pytorch/docs.git"),
+            ("config", "remote.origin.promisor", "true"),
+            ("config", "remote.origin.partialCloneFilter", "blob:none"),
+            ("fetch", "-q", "--depth=1", "--filter=blob:none", "origin", PYTORCH_REVISION),
+            ("sparse-checkout", "set", "--no-cone", f"/{version}/**/*.html", f"!/{version}/_*/", f"!/{version}/**/_*/"),
+            ("checkout", "-q", "--detach", "FETCH_HEAD"),
+        ):
+            subprocess.run([*git, *args], check=True)
+        entries = subprocess.check_output([*git, "ls-files", "-t", "-z", "--", version])
+        names = [entry[2:] for entry in entries.split(b"\0") if entry.startswith(b"H ") and entry.endswith(b".html")]
+        with TemporaryFile() as batch, ZipFile(path, "w", compression=ZIP_DEFLATED) as output:
+            batch.write(b"".join(b"HEAD:" + name + b"\n" for name in names))
+            batch.seek(0)
+            with subprocess.Popen([*git, "cat-file", "--batch"], stdin=batch, stdout=subprocess.PIPE) as process:
+                for name in names:
+                    _, _, size = process.stdout.readline().split()
+                    output.writestr(name.decode(), process.stdout.read(int(size)))
+                    process.stdout.read(1)
+                if process.wait():
+                    raise subprocess.CalledProcessError(process.returncode, process.args)
+        path.replace(archive)
+
+
+def download_docs(sources=None, sample=False, delay=1.0, *, data_dir=DATA):
     if delay < 0:
         raise ValueError("delay must be non-negative")
     paths = {}
@@ -144,7 +177,14 @@ def download_docs(sources=None, sample=False, delay=1.0):
         )))
         for source in select_sources(sources):
             version, base, archive_url, seeds = SOURCES[source]
-            directory = DATA / "raw" / source / version
+            directory = data_dir / "raw" / source / version
+            if source == "pytorch" and not sample:
+                directory.mkdir(parents=True, exist_ok=True)
+                archive = directory / PYTORCH_ARCHIVE
+                if not archive.is_file():
+                    download_pytorch_archive(archive, version)
+                paths[source] = archive
+                continue
             target = directory / "html"
             archive = directory / "docs.zip"
             target.mkdir(parents=True, exist_ok=True)
