@@ -1,0 +1,29 @@
+{
+  "seed": 20260605,
+  "golden_set_version": "2.3.0",
+  "corpus_id": "html_headers_192_32_5f65f818cd86a653",
+  "selected_on": "validation",
+  "split": "test",
+  "cutoff": 100,
+  "selection_qrels_sha256": "e4dae744bb692f6dc644e095bb7931e00b45058a06ab1586602de32c0eaf4cf7",
+  "selection_metric": "nDCG@10",
+  "validation_query_count": 40,
+  "validation_ndcg_at_10": 0.5657758294919837,
+  "config": {
+    "backend": "ivf",
+    "method": "rrf",
+    "depth": 100,
+    "c": 10,
+    "nlist": 1024,
+    "nprobe": 32,
+    "rerank_depth": 20,
+    "ce_batch_size": 32
+  },
+  "ablations": {
+    "fusion": {
+      "method": "convex",
+      "alpha": 0.6,
+      "normalization": "minmax"
+    }
+  }
+}

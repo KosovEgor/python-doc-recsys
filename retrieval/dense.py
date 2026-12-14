@@ -79,6 +79,12 @@ class DenseRetrieval:
     def _search(self, vector, k):
         return self._rank(self._scores(vector), k)
 
+    def score_vector(self, vector):
+        return None, self._scores(vector)
+
+    def rank_vector(self, rows, scores, k):
+        return self._rank(scores, k)
+
     def _scores(self, vector):
         return self.embeddings @ vector
 
