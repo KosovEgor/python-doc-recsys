@@ -1,0 +1,26 @@
+{
+  "platform": "macOS 26.7.3 arm64, Apple M5, Accelerate",
+  "rankings_sha256": "32334a47c2d9f0f6203765aa649339c570afdbfbce26192c579fab9c4d4680e5",
+  "removed_pairs": [
+    [
+      "numpy-18",
+      "63ae968b8898f4ee8f68071043132bef6792bc9fd3e216d0cff9e5985109a13b"
+    ],
+    [
+      "python-09",
+      "0c671ea76dacbf38f5093ec3ea0a371d714a0e6ad5308781df735bd739b21822"
+    ],
+    [
+      "pytorch-08",
+      "79dc02b6c65d1be0894ea52ca46ac3497c2846cee5cf98fc7124d4fbdbd161bb"
+    ],
+    [
+      "pytorch-10",
+      "d7614ab5800a7bb8443795c36e8d762fb9b1489ef6f219644fb97d144b23288b"
+    ],
+    [
+      "pytorch-15",
+      "b7ad316c1933d2f0c78293744e8e6beabafc51c7c55914d363033cccc33ca3f7"
+    ]
+  ]
+}

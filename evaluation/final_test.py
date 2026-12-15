@@ -131,7 +131,7 @@ def paired_permutation(before, after, *, seed=SEED, iterations=200_000):
             "iterations": iterations, "seed": seed}
 
 
-def finalize(extra_qrels, audit_path, output, corpus_path):
+def finalize(extra_qrels, audit_path, output, corpus_path, *, macos_reference=None):
     queries = {row["query_id"] for row in read_rows(GOLD / "queries.jsonl") if row["split"] == "test"}
     qrels = qrels_for(queries, BASE_QRELS)
     manifest_rows = list(read_rows(output / "final_test_run_manifest.jsonl"))
@@ -146,7 +146,8 @@ def finalize(extra_qrels, audit_path, output, corpus_path):
         raise ValueError("Run manifest does not match the locked config and qrels")
     expected_systems = {"BM25 original", "BM25 optimized", "Dense Exact",
                         "Hybrid (no CE)", "Final", "Final (alternative fusion)"}
-    runs = list(read_rows(output / "final_test_runs.jsonl"))
+    rankings_path = output / "final_test_runs.jsonl"
+    runs = list(read_rows(rankings_path))
     observed = {(row["query_id"], row["system"]) for row in runs}
     expected = {(qid, name) for qid in queries for name in expected_systems}
     if len(runs) != 360 or len(observed) != 360 or observed != expected:
@@ -162,6 +163,15 @@ def finalize(extra_qrels, audit_path, output, corpus_path):
         raise ValueError("Pending pool differs from unknown query/chunk pairs in frozen rankings")
     added = defaultdict(dict)
     label_rows = list(read_rows(extra_qrels))
+    if macos_reference is not None:
+        reference = json.loads((macos_reference / "reference.json").read_text(encoding="utf-8"))
+        removed = {tuple(pair) for pair in reference["removed_pairs"]}
+        published_pairs = {(row["query_id"], row["chunk_id"]) for row in label_rows}
+        if not removed <= published_pairs:
+            raise ValueError("macOS exclusions must be pairs from the published test judgments")
+        new_labels = list(read_rows(macos_reference / "judgments.jsonl"))
+        label_rows = [row for row in label_rows if (row["query_id"], row["chunk_id"]) not in removed]
+        label_rows.extend(new_labels)
     for row in label_rows:
         qid, cid, grade = row["query_id"], row["chunk_id"], row["relevance"]
         if qid not in queries or type(grade) is not int or grade not in (0, 1, 2):
@@ -183,6 +193,16 @@ def finalize(extra_qrels, audit_path, output, corpus_path):
     audit_rows = list(read_rows(audit_path))
     if len(audit_rows) != 24 or len({(r["query_id"], r["chunk_id"]) for r in audit_rows}) != 24:
         raise ValueError("Expected the locked independent audit sample of 24 unique pairs")
+    if macos_reference is not None:
+        new_audit = list(read_rows(macos_reference / "audit.jsonl"))
+        audit_pairs = {(row["query_id"], row["chunk_id"]) for row in new_audit}
+        new_pairs = {(row["query_id"], row["chunk_id"]) for row in new_labels}
+        if len(new_audit) != len(audit_pairs) or audit_pairs != new_pairs or audit_pairs & published_pairs:
+            raise ValueError("Expected an independent audit for each new macOS judgment")
+        audit_rows.extend(new_audit)
+        with rankings_path.open("rb") as file:
+            if file_digest(file, "sha256").hexdigest() != reference["rankings_sha256"]:
+                raise ValueError("Rankings differ from the frozen macOS reference")
     labels_by_key = {(row["query_id"], row["chunk_id"]): row for row in label_rows}
     audit_changes = 0
     for row in audit_rows:

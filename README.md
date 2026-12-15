@@ -30,6 +30,8 @@ streamlit run app.py
 
 На validation перебираем конфигурации, на test считаем метрики для настроек из [final_config.json](data/evaluation/final_config.json). Команда `python reproduce.py` прогоняет шесть систем на всех 60 test-запросах Golden Set 2.3.0 с seed `20260605`. Дополнительную разметку и аудит берём из репозитория.
 
+На macOS arm64 команда по умолчанию использует [эталон macOS](data/evaluation/macos/final_test_summary.csv). Его проверили на Apple M5 с NumPy и Accelerate. Для исходного [опубликованного прогона](data/evaluation/final_test_summary.csv) используйте `python reproduce.py --reference published`. На других платформах этот режим выбран по умолчанию.
+
 Для проверки с нуля укажите пустой каталог.
 
 ```bash
@@ -37,7 +39,7 @@ data_dir=$(mktemp -d)
 python reproduce.py --data-dir "$data_dir"
 ```
 
-Файлы сохраняются в `data/corpus/final_test/` или в `<data-dir>/corpus/final_test/`. Итоговые метрики и парный тест записываются после проверки пула и аудита.
+Файлы эталона macOS сохраняются в `data/corpus/final_test_macos/`, исходного прогона — в `data/corpus/final_test/`. С `--data-dir` эти каталоги создаются под `<data-dir>/corpus/`. Итоговые метрики и парный тест записываются после проверки пула и аудита. В режиме macOS дополнительно сверяется контрольная сумма всех ранжирований.
 
 | Файл | Содержимое |
 | --- | --- |

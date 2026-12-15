@@ -133,7 +133,11 @@ def load_or_build(folder, name, load, build):
 def main():
     cli = argparse.ArgumentParser(description="Воспроизвести результаты на test Golden Set 2.3.0.")
     cli.add_argument("--data-dir", type=Path, default=DATA, help="Каталог данных и результатов")
-    data_dir = cli.parse_args().data_dir.resolve()
+    cli.add_argument("--reference", choices=("macos", "published"),
+                     default="macos" if platform.system() == "Darwin" and platform.machine() == "arm64" else "published",
+                     help="Эталон test-прогона")
+    args = cli.parse_args()
+    data_dir = args.data_dir.resolve()
     start = perf_counter()
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     config = load_config()
@@ -152,6 +156,9 @@ def main():
     indexes, caches = {}, {}
     output = data_dir / DEFAULT_OUTPUT.relative_to(DATA)
     labels = FINAL_CONFIG.parent
+    macos_reference = labels / "macos" if args.reference == "macos" else None
+    if macos_reference is not None:
+        output = output.with_name("final_test_macos")
 
     with threadpool_limits(limits=1, user_api="blas"), threadpool_limits(limits=4, user_api="openmp"):
         for name, (file, tokenizer, b) in BM25_CONFIGS.items():
@@ -188,6 +195,7 @@ def main():
         "scikit-learn", "scipy", "threadpoolctl",
     )
     metadata = {
+        "reference": args.reference,
         "golden_set": config["golden_set_version"], "split": config["split"], "seed": SEED,
         "corpus_sha256": CORPUS_SHA256, "model": MODEL, "revision": REVISION,
         "cross_encoder": CE_MODEL, "cross_encoder_revision": CE_REVISION, "encoder_device": str(dense.device),
@@ -201,7 +209,7 @@ def main():
     }
     atomic_write(output / "final_test_environment.json", lambda file: json.dump(metadata, file, indent=2))
     finalize(labels / "final_test_judgments.jsonl", labels / "final_test_audit.jsonl",
-             output, folder / "corpus.jsonl")
+             output, folder / "corpus.jsonl", macos_reference=macos_reference)
 
 
 if __name__ == "__main__":
