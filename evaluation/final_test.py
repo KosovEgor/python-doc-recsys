@@ -1,6 +1,6 @@
 import argparse
 from collections import defaultdict
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 from statistics import mean
@@ -21,11 +21,27 @@ LOCKED_QRELS_SHA256 = "e4dae744bb692f6dc644e095bb7931e00b45058a06ab1586602de32c0
 DEFAULT_OUTPUT = DATA / "corpus/final_test"
 
 
-def run(config, index, output):
+def load_config():
+    data = CONFIG.read_bytes()
+    if sha256(data).hexdigest() != LOCKED_CONFIG_SHA256:
+        raise ValueError("final_config.json digest differs from the frozen validation lock")
+    return json.loads(data)
+
+
+def build_cascade(optimized, dense, ivf, cfg):
+    first_stage = dense if cfg["backend"] == "exact" else ivf
+    hybrid = HybridRetrieval(optimized, first_stage, **{
+        key: cfg[key] for key in ("depth", "method", "c", "alpha", "normalization") if key in cfg
+    })
+    return CrossEncoderReranker(hybrid, rerank_depth=cfg["rerank_depth"],
+                                batch_size=cfg["ce_batch_size"], device="cpu")
+
+
+def run(config, index, output, *, models=None):
     import torch
 
-    if sha256(CONFIG.read_bytes()).hexdigest() != LOCKED_CONFIG_SHA256:
-        raise ValueError("final_config.json digest differs from the frozen validation lock")
+    if config != load_config():
+        raise ValueError("Config differs from the frozen validation lock")
     if sha256(BASE_QRELS.read_bytes()).hexdigest() != LOCKED_QRELS_SHA256:
         raise ValueError("qrels digest differs from the frozen test evaluation contract")
     if config.get("split") != "test" or config.get("selected_on") != "validation":
@@ -36,29 +52,20 @@ def run(config, index, output):
                if row["split"] == "test"}
     if len(queries) != 60:
         raise ValueError("Expected exactly 60 test queries")
-    bm25, optimized, dense, ivf = load_models(
-        index, "cpu", with_ivf=config["config"]["backend"] == "ivf")
     cfg = config["config"]
-    first_stage = dense if cfg["backend"] == "exact" else ivf
-    hybrid = HybridRetrieval(optimized, first_stage, **{
-        key: cfg[key] for key in ("depth", "method", "c", "alpha", "normalization") if key in cfg
-    })
-    ce = CrossEncoderReranker(hybrid, rerank_depth=cfg["rerank_depth"],
-                              batch_size=cfg["ce_batch_size"], device="cpu")
-    alt_cfg = {**cfg, **config["ablations"]["fusion"]}
-    alt_first = dense if alt_cfg["backend"] == "exact" else ivf
-    alt_hybrid = HybridRetrieval(optimized, alt_first, **{
-        key: alt_cfg[key] for key in ("depth", "method", "c", "alpha", "normalization") if key in alt_cfg
-    })
-    alt_ce = CrossEncoderReranker(alt_hybrid, rerank_depth=cfg["rerank_depth"],
-                                  batch_size=cfg["ce_batch_size"], device="cpu")
     torch.set_num_threads(4)
+    if models is None:
+        models = load_models(index, "cpu", with_ivf=cfg["backend"] == "ivf",
+                             nlist=cfg["nlist"], nprobe=cfg["nprobe"])
+    bm25, optimized, dense, ivf = models
+    ce = build_cascade(optimized, dense, ivf, cfg)
+    alt_ce = build_cascade(optimized, dense, ivf, {**cfg, **config["ablations"]["fusion"]})
     qrels = qrels_for(set(queries), BASE_QRELS)
     systems = {
         "BM25 original": bm25,
         "BM25 optimized": optimized,
         "Dense Exact": dense,
-        "Hybrid (no CE)": hybrid,
+        "Hybrid (no CE)": ce.retriever,
         "Final": ce,
         "Final (alternative fusion)": alt_ce,
     }
@@ -84,13 +91,18 @@ def run(config, index, output):
          "excerpt": chunks[cid].get("raw_text", chunks[cid]["text"])}
         for qid, cid in sorted(pool)
     ))
+    corpus_manifest = index.with_name("manifest.json")
+    if not corpus_manifest.is_file() and index.parent.name == "reproduction":
+        corpus_manifest = index.parent.parent / "manifest.json"
+    with index.open("rb") as file:
+        dense_sha256 = file_digest(file, "sha256").hexdigest()
     write_rows(output / "final_test_run_manifest.jsonl", [{
         "golden_set_version": config["golden_set_version"], "split": "test",
         "selected_on": "validation", "config": config,
         "config_sha256": sha256(CONFIG.read_bytes()).hexdigest(),
         "base_qrels_sha256": sha256(BASE_QRELS.read_bytes()).hexdigest(),
-        "corpus_manifest_sha256": sha256(index.with_name("manifest.json").read_bytes()).hexdigest(),
-        "dense_index_sha256": sha256(index.read_bytes()).hexdigest(),
+        "corpus_manifest_sha256": sha256(corpus_manifest.read_bytes()).hexdigest(),
+        "dense_index_sha256": dense_sha256,
         "queries_sha256": sha256((GOLD / "queries.jsonl").read_bytes()).hexdigest(),
         "query_count": len(queries), "unique_unjudged_pooled_top10_pairs": len(pool),
         "unjudged_by_system": {
@@ -163,7 +175,11 @@ def finalize(extra_qrels, audit_path, output, corpus_path):
         qrels[qid].update(rels)
     added_pairs = {(qid, cid) for qid, rels in added.items() for cid in rels}
     if added_pairs != expected_pool:
-        raise ValueError("Separate test labels must cover exactly the exported pending pool")
+        raise ValueError(
+            "Separate test labels must cover exactly the exported pending pool "
+            f"({len(expected_pool - added_pairs)} missing labels, "
+            f"{len(added_pairs - expected_pool)} extra labels)"
+        )
     audit_rows = list(read_rows(audit_path))
     if len(audit_rows) != 24 or len({(r["query_id"], r["chunk_id"]) for r in audit_rows}) != 24:
         raise ValueError("Expected the locked independent audit sample of 24 unique pairs")
@@ -273,10 +289,13 @@ def main():
     if args.command == "run":
         if not args.confirm_locked_test_config:
             parser.error("test access is gated; confirm only after parent freezes configuration")
-        config = json.loads(CONFIG.read_text(encoding="utf-8"))
-        if sha256(CONFIG.read_bytes()).hexdigest() != LOCKED_CONFIG_SHA256:
-            parser.error("final_config.json digest differs from frozen lock")
-        index = args.index or (ROOT / "data/corpus" / config["corpus_id"] / "dense.zip")
+        config = load_config()
+        index = args.index
+        if index is None:
+            folder = DATA / "corpus" / config["corpus_id"]
+            index = folder / "reproduction/dense.zip"
+            if not index.is_file():
+                index = folder / "dense.zip"
         run(config, index, args.output)
     else:
         config = json.loads(CONFIG.read_text(encoding="utf-8"))

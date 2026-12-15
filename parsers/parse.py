@@ -1,10 +1,13 @@
 import argparse
+from contextlib import nullcontext
+from pathlib import PurePosixPath
 import re
 from urllib.parse import urljoin, urlsplit
+from zipfile import ZipFile
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
-from .download import page_path
+from .download import PYTORCH_ARCHIVE, page_path
 from .utils import DATA, SOURCES, parsed_path, select_sources, stable_id, write_jsonl
 
 
@@ -198,29 +201,39 @@ def parse_page(html, source, version, url):
             "title": title, "blocks": blocks}
 
 
-def parse_docs(sources=None, sample=False):
+def parse_docs(sources=None, sample=False, *, data_dir=DATA):
     counts = {}
     for source in select_sources(sources):
         version, base, _, seeds = SOURCES[source]
-        raw = DATA / "raw" / source / version / "html"
-        paths = sorted(raw / name for name in seeds) if sample else sorted(raw.rglob("*.html"))
-        if not paths or any(not path.is_file() for path in paths):
-            raise FileNotFoundError(f"Download HTML for {source} before parsing ({raw})")
+        raw = data_dir / "raw" / source / version / "html"
+        snapshot = raw.with_name(PYTORCH_ARCHIVE)
         count = 0
 
-        def documents():
-            nonlocal count
-            for path in paths:
-                url = urljoin(base, path.relative_to(raw).as_posix())
-                if page_path(url, base) is not None:
-                    document = parse_page(path.read_bytes(), source, version, url)
-                    if document is not None:
-                        count += 1
-                        yield document
-            if count == 0:
-                raise ValueError(f"No content pages found for {source} in {raw}")
+        with (ZipFile(snapshot) if source == "pytorch" and not sample and snapshot.is_file()
+              else nullcontext()) as archive:
+            if archive is None:
+                paths = sorted(raw / name for name in seeds) if sample else sorted(raw.rglob("*.html"))
+                if not paths or any(not path.is_file() for path in paths):
+                    raise FileNotFoundError(f"Download HTML for {source} before parsing ({raw})")
+                names = [path.relative_to(raw) for path in paths]
+            else:
+                names = sorted(PurePosixPath(name).relative_to(version) for name in archive.namelist()
+                               if name.endswith(".html"))
 
-        write_jsonl(parsed_path(source, sample), documents())
+            def documents():
+                nonlocal count
+                for name in names:
+                    url = urljoin(base, name.as_posix())
+                    if page_path(url, base) is not None:
+                        html = (raw / name).read_bytes() if archive is None else archive.read(f"{version}/{name}")
+                        document = parse_page(html, source, version, url)
+                        if document is not None:
+                            count += 1
+                            yield document
+                if count == 0:
+                    raise ValueError(f"No content pages found for {source} in {raw}")
+
+            write_jsonl(parsed_path(source, sample, data_dir=data_dir), documents())
         counts[source] = count
     return counts
 
