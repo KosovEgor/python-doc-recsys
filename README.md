@@ -2,7 +2,7 @@
 
 Поиск по англоязычной документации Python, NumPy, pandas, scikit-learn и PyTorch. По запросу система возвращает фрагменты страниц с заголовками и ссылками на оригинал.
 
-В корпусе 8 859 страниц и 148 962 фрагмента. Финальный поиск объединяет BM25 и IVF Flat через RRF, затем Cross-Encoder пересортировывает первые 20 результатов.
+В корпусе 8 859 страниц и 148 962 фрагмента. Финальный каскад объединяет по 100 кандидатов от оптимизированного BM25 и IVF Flat 1024/32 через RRF с `c=10`. Cross-Encoder пересортировывает первые 20 результатов.
 
 [Демо BM25](notebooks/bm25.ipynb) · [Эксперименты](EXPERIMENTS.md) · [Golden Set](data/golden_set/README.md)
 
@@ -12,53 +12,42 @@
 
 ```bash
 python -m pip install -r requirements.txt
-python -m parsers.download
-python -m parsers.parse
-python -m chunking.build --strategy html_headers --chunk-size 192 --overlap 32
-python -m notebook
+python reproduce.py
+streamlit run app.py
 ```
 
-Чтобы построить `dense.zip`, откройте [ноутбук Dense Retrieval](notebooks/dense_retrieval.ipynb) и выполните разделы «Корпус» и «Эмбеддинги». При повторном запуске ноутбук загрузит готовый индекс. Для быстрой проверки BM25 на трёх страницах каждой библиотеки добавьте `--sample` к командам скачивания, парсинга и сборки и задайте `SAMPLE = True` в демо. Для оценки нужен полный корпус.
+При первом запуске нужны Git, доступ к сайтам документации, GitHub и Hugging Face. Скрипт проверяет контрольные суммы разобранных страниц и корпуса, собирает индексы BM25, Dense и IVF и переиспользует совместимые данные при повторном запуске. Новые индексы сохраняются в `reproduction/` внутри папки корпуса.
 
 ## Демо
 
-1. Откройте [bm25.ipynb](notebooks/bm25.ipynb). По умолчанию ноутбук выбирает последний собранный корпус с нужной стратегией. Если корпусов несколько, для воспроизведения baseline задайте `CORPUS_PATH = "data/corpus/html_headers_192_32_5f65f818cd86a653/corpus.jsonl"`.
-2. Выполните ячейки до построения индекса включительно. Для полного корпуса должно получиться 148 962 чанка.
-3. В ячейке с `query` введите запрос на английском, например `how to train decision tree sklearn`. Для каждого следующего запроса достаточно повторить эту ячейку.
+Введите запрос на английском, например `how to train decision tree sklearn`. В режиме **Final** используется каскад из [final_config.json](data/evaluation/final_config.json). Выберите **BM25 original**, чтобы сравнить выдачу по тому же запросу. Заголовки ведут на страницы документации, полный текст фрагмента доступен через **Show more**.
 
-Чтобы проверить финальный поиск, выполните эту ячейку после раздела «Эмбеддинги» в [ноутбуке Dense Retrieval](notebooks/dense_retrieval.ipynb). Для следующего запроса достаточно повторить последнюю строку с новым текстом.
+После подготовки моделей и индексов демо можно запустить с `HF_HUB_OFFLINE=1 streamlit run app.py --browser.gatherUsageStats false`. Для индексов из другого каталога задайте `SEARCH_DATA_DIR` перед запуском.
 
-```python
-from retrieval.bm25 import BM25
-from retrieval.display import show_results
-from retrieval.hybrid import HybridRetrieval
-from retrieval.ivf import IVFRetrieval
-from retrieval.reranker import CrossEncoderReranker
-
-bm25 = BM25(tokenizer="combined", k1=1.2, b=0.5).fit(dense.chunks)
-ivf = IVFRetrieval(dense, nlist=1024, nprobe=32, seed=20260605).fit()
-hybrid = HybridRetrieval(bm25, ivf, depth=100, method="rrf", c=10)
-search = CrossEncoderReranker(hybrid, rerank_depth=20, batch_size=32)
-
-show_results(search.search("how to train decision tree sklearn", k=10))
-```
+Для демо в [ноутбуке BM25](notebooks/bm25.ipynb) запустите `python -m notebook` и выполните ячейки до построения индекса включительно. Если корпусов несколько, для воспроизведения baseline задайте `CORPUS_PATH = "data/corpus/html_headers_192_32_5f65f818cd86a653/corpus.jsonl"`.
 
 ## Оценка
 
-На validation перебираем конфигурации, на test считаем метрики для настроек из [final_config.json](data/evaluation/final_config.json). Разметку test и аудит берём из репозитория.
+На validation перебираем конфигурации, на test считаем метрики для настроек из [final_config.json](data/evaluation/final_config.json). Команда `python reproduce.py` прогоняет шесть систем на всех 60 test-запросах Golden Set 2.3.0 с seed `20260605`. Дополнительную разметку и аудит берём из репозитория.
+
+Для проверки с нуля укажите пустой каталог.
 
 ```bash
-corpus=data/corpus/html_headers_192_32_5f65f818cd86a653
-OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 python -m evaluation.final_validation --index "$corpus/dense.zip"
-OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 python -m evaluation.final_test run \
-  --confirm-locked-test-config --index "$corpus/dense.zip"
-python -m evaluation.final_test finalize \
-  --corpus "$corpus/corpus.jsonl" \
-  --qrels data/evaluation/final_test_judgments.jsonl \
-  --audit data/evaluation/final_test_audit.jsonl
+data_dir=$(mktemp -d)
+python reproduce.py --data-dir "$data_dir"
 ```
 
-Результаты прогона сохраняются в `data/corpus/final_validation/` и `data/corpus/final_test/`. Сводные таблицы, абляции, парный тест и разбор ошибок находятся в [EXPERIMENTS.md](EXPERIMENTS.md).
+Файлы сохраняются в `data/corpus/final_test/` или в `<data-dir>/corpus/final_test/`. Итоговые метрики и парный тест записываются после проверки пула и аудита.
+
+| Файл | Содержимое |
+| --- | --- |
+| `final_test_metrics.csv` | Сводная таблица шести систем |
+| `final_test_runs.jsonl` | ID чанков в top-100 для каждой системы и запроса |
+| `final_test_pending.jsonl` | Пары из top-10, отсутствующие в основном файле qrels |
+| `final_test_paired_test.jsonl` | Парный тест финального каскада против исходного BM25 |
+| `final_test_run_manifest.jsonl`, `final_test_environment.json` | Контрольные суммы, состав пула, окружение и пути к индексам |
+
+Для повторного подбора параметров запустите `python -m evaluation.final_validation --index "$dense_index"`, где `dense_index` — путь к индексу из `final_test_environment.json`. Сводные таблицы, абляции, парный тест и разбор ошибок находятся в [EXPERIMENTS.md](EXPERIMENTS.md).
 
 ## Структура проекта
 

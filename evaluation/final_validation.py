@@ -52,7 +52,7 @@ def qrels_for(queries, path):
     return qrels
 
 
-def load_models(index, device, *, with_ivf):
+def load_models(index, device, *, with_ivf, nlist=1024, nprobe=32):
     import torch
 
     from retrieval.bm25 import BM25
@@ -67,7 +67,7 @@ def load_models(index, device, *, with_ivf):
         raise ValueError("Expected the full corpus of 148,962 chunks")
     bm25 = BM25().fit(dense.chunks)
     optimized = BM25(k1=1.2, b=0.5, tokenizer="combined").fit(dense.chunks)
-    ivf = IVFRetrieval(dense, 1024, nprobe=32, seed=SEED).fit() if with_ivf else None
+    ivf = IVFRetrieval(dense, nlist, nprobe=nprobe, seed=SEED).fit() if with_ivf else None
     return bm25, optimized, dense, ivf
 
 
