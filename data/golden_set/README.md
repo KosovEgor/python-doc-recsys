@@ -9,6 +9,7 @@
 - `qrels/html_headers_192_32.jsonl` содержит 2459 оценок пар запрос-чанк для разбиения `html_headers` с размером 192 и перекрытием 32. В каждой строке указаны `query_id`, `chunk_id` и `relevance`.
 - [`final_validation_reviews.jsonl`](final_validation_reviews.jsonl) содержит обоснования 71 оценки, добавленной при выборе финального каскада.
 - [Дополнительная test-разметка](../evaluation/final_test_judgments.jsonl) содержит 778 оценок из объединённого top-10 шести систем на 60 отложенных запросах. При оценке test этот файл объединяется с qrels 2.3.0. [Методика](../../EXPERIMENTS.md#оценка-на-60-отложенных-запросах) · [Аудит](../evaluation/final_test_audit.jsonl) · [Запуск оценки](../../README.md#оценка).
+- [Для прогона macOS](../evaluation/macos/reference.json) переиспользовали 773 оценки test и добавили [четыре оценки](../evaluation/macos/judgments.jsonl) с [независимым аудитом](../evaluation/macos/audit.jsonl). Основной файл qrels и опубликованная test-разметка сохранены.
 - `manifest.json` содержит версию набора, статистику, версии документации и контрольные суммы исходных данных.
 
 ## Как собирался набор
